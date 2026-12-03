@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {contact,handle,integer,listingInput,escapeHtml,proportionalPrice,secretHash,secretVerify} from '../src/domain.js';
+test('contact URL validates exact HTTPS host and path',()=>{assert.equal(contact('https://open.kakao.com/o/abc123'),'https://open.kakao.com/o/abc123');for(const url of ['javascript:alert(1)','http://open.kakao.com/o/a','https://open.kakao.com.evil.test/o/a','https://user@open.kakao.com/o/a','https://open.kakao.com/o/a?next=evil','https://evil.test/'])assert.throws(()=>contact(url));});
+test('public handles cannot impersonate system roles',()=>{assert.equal(handle('Some_User'),'some_user');for(const h of ['admin','official','ab','two words','<script>'])assert.throws(()=>handle(h));});
+test('amounts and HTML are validated',()=>{for(const x of [0,-1,1.2,'100',Infinity,1e10])assert.throws(()=>integer(x));assert.equal(escapeHtml('<img src=x onerror="x">'),'&lt;img src=x onerror=&quot;x&quot;&gt;');assert.equal(proportionalPrice(24000,30000,10000),8000);});
+test('passwords use salted derivation and timing-safe verification',async()=>{const a=await secretHash('Long password 123!'),b=await secretHash('Long password 123!');assert.notEqual(a,b);assert.equal(await secretVerify('Long password 123!',a),true);assert.equal(await secretVerify('wrong',a),false);});
+test('listing input separates quantity from total cash price',()=>{const x=listingInput({kind:'sell',game:'dokkaebi',server:1,title:'Test listing',quantity:30000,total_price:24000,contact_url:'https://open.kakao.com/o/test',divisible:true});assert.equal(x.quantity,30000);assert.equal(x.total_price,24000);assert.equal(x.divisible,true);});
