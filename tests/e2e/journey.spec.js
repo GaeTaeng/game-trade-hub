@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test('two real accounts publish, request and confirm a trade',async({browser},info)=>{
- const seller=await browser.newContext({viewport:info.project.use.viewport}),buyer=await browser.newContext({viewport:info.project.use.viewport});
+ const seller=await browser.newContext({baseURL:'http://127.0.0.1:3100',viewport:info.project.use.viewport}),buyer=await browser.newContext({baseURL:'http://127.0.0.1:3100',viewport:info.project.use.viewport});
  const sp=await seller.newPage(),bp=await buyer.newPage();const suffix=Date.now().toString(36)+info.project.name.slice(0,1);
  async function register(page,handle,nick){
   await page.goto('/');await page.getByRole('button',{name:'시작하기',exact:true}).click();
