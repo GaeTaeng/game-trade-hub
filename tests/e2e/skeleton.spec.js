@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {SERVERS} from '../../public/servers.js';
 test('slow data keeps a skeleton layout and Sheets login offers Kakao only',async({page})=>{
+ await page.route('**/preview-config.js',route=>route.fulfill({contentType:'text/javascript',body:'window.PREVIEW_MODE = false;'}));
  await page.route('**/api/meta',async route=>{await new Promise(r=>setTimeout(r,650));await route.fulfill({json:{games:[{slug:'dokkaebi',name:'도깨비의 세계'}],servers:SERVERS,ready:true,beta:true,storage:'sheets',auth:{kakao:true,kakaoOnly:true}}});});
  await page.route('**/api/me',route=>route.fulfill({json:{user:null}}));
  await page.route('**/api/listings*',async route=>{await new Promise(r=>setTimeout(r,650));await route.fulfill({json:{listings:[],total:0,page:1}});});
