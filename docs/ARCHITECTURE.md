@@ -1,3 +1,5 @@
+> 현재 배포: src/preview-server.js만 실행하며 DB 모듈을 import하지 않습니다. 서버 쓰기 API는 405로 차단합니다. 아래는 향후 운영용 서버 설계입니다. 현재 서버 데이터 저장 경로는 없습니다.
+
 # 구조·데이터·권한 v1.0
 ## 구현 선택
 Node.js 24 LTS 단일 웹 서버 + 브라우저 ES modules + PostgreSQL.

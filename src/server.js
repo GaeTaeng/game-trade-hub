@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { database, migrate, transaction } from './db.js';
 import { HttpError, assert, text, integer, contact, handle, password, hash, token, secretHash, secretVerify, listingInput, escapeHtml, proportionalPrice } from './domain.js';
 
-const assets={ '/app.js':['app.js','text/javascript; charset=utf-8'], '/styles.css':['styles.css','text/css; charset=utf-8'], '/icon.svg':['icon.svg','image/svg+xml'] };
+const assets={ '/demo.js':['demo.js','text/javascript; charset=utf-8'], '/preview-config.js':['preview-config.js','text/javascript; charset=utf-8'], '/app.js':['app.js','text/javascript; charset=utf-8'], '/styles.css':['styles.css','text/css; charset=utf-8'], '/icon.svg':['icon.svg','image/svg+xml'] };
 const userFields='id,handle,nickname,bio,role,created_at';
 const projection="l.id,l.owner_id,l.game_id,l.server_id,l.kind,l.title,l.description,l.quantity::int,l.total_price::int,l.divisible,l.contact_url,l.status,l.created_at,l.updated_at,l.expires_at,u.handle,u.nickname,s.name AS server_name,g.name AS game_name,g.currency,g.unit";
 const joins='FROM listings l JOIN users u ON u.id=l.owner_id JOIN servers s ON s.id=l.server_id JOIN games g ON g.slug=l.game_id';
@@ -109,8 +109,8 @@ export async function createApp(env=process.env){
     if(method==='GET'&&profile){const row=(await pool.query('SELECT id,handle,nickname,bio,created_at FROM users WHERE handle=$1 AND suspended_at IS NULL',[profile[1]])).rows[0];assert(row,'프로필을 찾을 수 없습니다.',404);return json(res,200,{user:row,stats:await stat(pool,row.id),listings:(await pool.query('SELECT '+projection+' '+joins+" WHERE "+publicCondition+" AND l.owner_id=$1 AND l.status='active' AND l.expires_at>now() ORDER BY l.updated_at DESC LIMIT 30",[row.id])).rows});}
     if(method==='POST'&&p==='/api/listings'){
      auth();const x=listingInput(b);const server=(await pool.query('SELECT id FROM servers WHERE id=$1 AND game_id=$2 AND active',[x.server,x.game])).rows[0];assert(server,'게임과 서버를 확인해 주세요.');
-     await limit('listing:'+u.id,20,86400);
-     const id=randomUUID();await pool.query('INSERT INTO listings(id,owner_id,game_id,server_id,kind,title,description,quantity,total_price,divisible,contact_url) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[id,u.id,x.game,x.server,x.kind,x.title,x.description,x.quantity,x.total_price,x.divisible,x.contact_url]);return json(res,201,{id});
+     await limit('listing:'+u.id,10,86400);
+     const id=randomUUID();await transaction(pool,async c=>{await c.query("UPDATE listings SET status='closed' WHERE owner_id=$1 AND status='active' AND expires_at<=now()",[u.id]);await c.query('INSERT INTO listings(id,owner_id,game_id,server_id,kind,title,description,quantity,total_price,divisible,contact_url) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[id,u.id,x.game,x.server,x.kind,x.title,x.description,x.quantity,x.total_price,x.divisible,x.contact_url]);});return json(res,201,{id});
     }
     const listing=p.match(/^\/api\/listings\/([a-f0-9-]{36})(?:\/(refresh|trades))?$/);
     if(listing){
@@ -208,7 +208,7 @@ export async function createApp(env=process.env){
    res.end(template.replaceAll('{{TITLE}}',escapeHtml(title)).replaceAll('{{DESCRIPTION}}',escapeHtml(description)).replaceAll('{{URL}}',escapeHtml(origin+p)));
   }catch(e){
    const status=e.status||(e.code==='23505'?409:e.code==='22P02'||e.code==='23503'?400:500);
-   const message=e.status?e.message:e.code==='23505'?'이미 등록된 아이디이거나 진행 중인 요청입니다.':status===400?'입력한 정보를 확인해 주세요.':'처리 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.';
+   const message=e.constraint==='listings_one_active_per_server'?'계정당 게임·서버별 활성 매물은 1개만 등록할 수 있습니다. 기존 매물을 수정하거나 종료해 주세요.':e.status?e.message:e.code==='23505'?'이미 등록된 아이디이거나 진행 중인 요청입니다.':status===400?'입력한 정보를 확인해 주세요.':'처리 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.';
    if(status>=500)console.error('request_error',e.code||e.name);
    if(!res.headersSent)json(res,status,{error:message});else res.end();
   }

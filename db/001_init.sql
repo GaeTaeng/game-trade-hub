@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS listings (
 );
 CREATE INDEX IF NOT EXISTS listings_search ON listings(game_id,server_id,kind,status,updated_at DESC);
 CREATE INDEX IF NOT EXISTS listings_owner ON listings(owner_id);
+-- Enforced by storage, not only by a browser button or a SELECT-before-INSERT check.
+CREATE UNIQUE INDEX IF NOT EXISTS listings_one_active_per_server ON listings(owner_id,game_id,server_id) WHERE status='active';
 CREATE TABLE IF NOT EXISTS trades (
  id uuid PRIMARY KEY, listing_id uuid NOT NULL REFERENCES listings(id), requester_id uuid NOT NULL REFERENCES users(id),
  owner_id uuid NOT NULL REFERENCES users(id), quantity bigint NOT NULL CHECK(quantity>0), price bigint NOT NULL CHECK(price>0),

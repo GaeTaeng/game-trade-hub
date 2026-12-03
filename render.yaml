@@ -1,36 +1,15 @@
-# Limited test beta only. Free PostgreSQL expires after 30 days.
-# Do not store real customer records before choosing durable production storage.
+# Preview only. No database, Sheet, writable API or secret is provisioned.
 services:
   - type: web
-    name: game-trade-hub
+    name: game-trade-hub-preview
     runtime: node
     plan: free
     region: singapore
     branch: main
-    buildCommand: npm ci --omit=dev --ignore-scripts
-    startCommand: npm start
-    healthCheckPath: /readyz
+    buildCommand: node --check src/preview-server.js
+    startCommand: node src/preview-server.js
+    healthCheckPath: /healthz
     autoDeployTrigger: checksPass
     envVars:
-      - key: NODE_ENV
-        value: production
       - key: NODE_VERSION
         value: 24.22.3
-      - key: PUBLIC_BETA
-        value: "true"
-      - key: TEST_BETA
-        value: "true"
-      - key: ADS_ENABLED
-        value: "false"
-      - key: OPERATOR_CONTACT
-        value: https://github.com/GaeTaeng/game-trade-hub/issues
-      - key: DATABASE_URL
-        fromDatabase:
-          name: game-trade-hub-db
-          property: connectionString
-databases:
-  - name: game-trade-hub-db
-    plan: free
-    region: singapore
-    postgresMajorVersion: "17"
-    ipAllowList: []
