@@ -1,0 +1,12 @@
+# 구글 시트 공용 저장소와 화면 변경
+- 사용자 의도: 사이트 등록 → 시트에 실제 저장 → 시트 목록을 사이트에서 공유 조회.
+- 원래 체험용 메모리 버전과 구분한다. DB를 생성/연결하지 않는다.
+- 비공개 저장소: https://docs.google.com/spreadsheets/d/1p1ZVh4yX2UuoomuzUDkqOfireof1RIlPLyTtCX6vpuM/edit
+- Apps Script 프로젝트 준비: https://script.google.com/u/1/home/projects/1s9lIpCdQzcE74zTgPPz-uZwWUeWC7w1tX-XKdl-OTKRDqNChE4h3J3qb/edit
+- 사용자가 제공한 화면을 참고해 차콜 배경/얇은 테두리/파란색 동작 버튼/왼쪽 메뉴/촘촘한 목록으로 변경.
+- 큰 홍보 영역 삭제. 통계는 실제 검색 결과 기준. 샘플은 예시 표시 유지.
+- Code.gs는 서버 비밀키를 검증한다. 방문자는 시트 편집 권한·브리지 키를 갖지 않는다.
+- 쓰기는 Apps Script LockService로 직렬화. 계정·게임·서버별 활성1개/전체활성5개/신규등록하루10회 제한.
+- 완료 거래 ID를 재고와 함께 기록해 재시도 중복 차감 방지.
+- Google 배포·권한 허용 및 Render의 비밀 환경변수 설정 전에는 예시 모드 유지.
+- 연결 완료 판정은 실제 사이트에서 등록한 행이 시트에 생기고 다른 브라우저에서도 조회되는지 확인한 뒤에만 한다.
