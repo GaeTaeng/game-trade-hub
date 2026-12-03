@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {createSheetsApi} from '../src/sheets-api.js';
 import {hash,HttpError} from '../src/domain.js';
-test('Kakao login binds browser state, creates one identity, and safely links existing accounts',async()=>{
+test('Kakao-only login binds browser state, creates one identity, and rejects local authentication',async()=>{
  const tables=Object.fromEntries(['users','sessions','listings','trades','favorites','reports'].map(t=>[t,new Map()]));
  const bridge=async(action,table,r={})=>{
   const rows=tables[table];
+  if(action==='sessionUser'){const s=rows.get(r.id);return structuredClone(s&&tables.users.get(s.user_id)||null);}
   if(action==='get')return structuredClone(rows.get(r.id)||null);
   if(action==='list')return structuredClone([...rows.values()]);
   if(action==='remove'){rows.delete(r.id);return {};}
@@ -44,10 +45,9 @@ test('Kakao login binds browser state, creates one identity, and safely links ex
   const repeat=await callback(await start());assert.equal(repeat.location,'/me?auth=kakao_login');assert.equal(tables.users.size,1);
   const cancelled=await start();assert.equal((await req('/auth/kakao/callback?state='+cancelled.state+'&error=access_denied','GET',undefined,cancelled.cookie)).location,'/?auth_error=kakao_cancelled');
   const expired=await start();tables.sessions.get('oauth_'+hash(expired.state)).expires_at='2000-01-01T00:00:00Z';assert.equal((await callback(expired)).location,'/?auth_error=kakao_failed');
-  const local=await req('/auth/register','POST',{handle:'existing_user',nickname:'기존 도사',password:'Local account password!',agree:true});const localSid=local.cookies[0].split(';')[0],localUser=(await req('/me','GET',undefined,localSid)).data.user;
-  const conflict=await start(localSid,true);assert.equal((await callback(conflict,'first',localSid)).location,'/?auth_error=kakao_failed');
-  const link=await start(localSid,true);assert.equal((await callback(link,'second',localSid)).location,'/me?auth=kakao_linked');assert.equal((await req('/me','GET',undefined,localSid)).data.user.id,localUser.id);
-  const profile=await req('/users/existing_user');assert.equal(profile.data.user.kakao_subject,undefined);assert.equal(profile.data.user.password_hash,undefined);
+  for(const route of ['/auth/register','/auth/login','/auth/recover'])assert.equal((await req(route,'POST',{handle:'blocked',password:'Blocked12345!',agree:true})).status,403);
+  assert.equal((await req('/auth/kakao/start','POST',{link:true,agree:true},sid)).status,403);
+  const profile=await req('/users/'+user.handle);assert.equal(profile.data.user.kakao_subject,undefined);assert.equal(profile.data.user.password_hash,undefined);
   const stored=[...tables.users.values()].find(u=>u.id===user.id);stored.suspended_at=new Date().toISOString();
   assert.equal((await callback(await start())).location,'/?auth_error=kakao_failed');
  }finally{await new Promise(r=>app.close(r));}

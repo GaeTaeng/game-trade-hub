@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {createSheetsApi} from '../src/sheets-api.js';
-import {HttpError} from '../src/domain.js';
+import {HttpError,hash} from '../src/domain.js';
 test('shared sheet API stores submissions, shares public listings and protects private records',async()=>{
  const tables=Object.fromEntries(['users','sessions','listings','trades','reports','favorites'].map(t=>[t,new Map()]));
  const bridge=async(action,table,r={})=>{
-  const data=tables[table];if(action==='list')return structuredClone([...data.values()]);if(action==='get')return structuredClone(data.get(r.id)||null);
+  const data=tables[table];if(action==='sessionUser'){const s=data.get(r.id);return structuredClone(s&&tables.users.get(s.user_id)||null);}if(action==='list')return structuredClone([...data.values()]);if(action==='get')return structuredClone(data.get(r.id)||null);
   if(action==='remove'){data.delete(r.id);return {ok:true};}
   if(['put','listingSave'].includes(action)){
    if(table==='users'&&[...data.values()].some(x=>x.id!==r.data.id&&x.handle===r.data.handle))throw new HttpError(409,'이미 등록된 아이디입니다.');
@@ -17,8 +17,9 @@ test('shared sheet API stores submissions, shares public listings and protects p
  const app=http.createServer(createSheetsApi({APP_ORIGIN:'http://sheets.test'},{bridge}));await new Promise(r=>app.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.address().port;
  async function req(path,method='GET',body,cookie,origin='http://sheets.test'){const r=await fetch(base+'/api'+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
  try{
- const a=await req('/auth/register','POST',{handle:'sheet_seller',nickname:'시트판매자',password:'Sheet seller password!',agree:true});
- const b=await req('/auth/register','POST',{handle:'sheet_buyer',nickname:'시트구매자',password:'Sheet buyer password!',agree:true});assert.equal(a.status,201);assert.equal(b.status,201);
+ const a={cookie:'sid=seller'},b={cookie:'sid=buyer'};
+ for(const [raw,id,handle]of[['seller','seller-id','sheet_seller'],['buyer','buyer-id','sheet_buyer']]){tables.users.set(id,{id,handle,nickname:handle,role:'member',kakao_subject:'kakao-'+id});tables.sessions.set(hash(raw),{id:hash(raw),user_id:id,expires_at:new Date(Date.now()+60000).toISOString()});}
+ for(const route of ['/auth/register','/auth/login','/auth/recover'])assert.equal((await req(route,'POST',{handle:'blocked',password:'Anything12345!',agree:true})).status,403);
  const listing={game:'dokkaebi',server:1,kind:'sell',title:'시트에 저장할 금전',description:'공용 목록 확인',quantity:30000,total_price:24000,divisible:true,contact_url:'https://open.kakao.com/o/testing'};
  assert.equal((await req('/listings','POST',listing,a.cookie,'https://evil.test')).status,403);
  assert.equal(tables.listings.size,0);

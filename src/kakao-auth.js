@@ -12,7 +12,7 @@ export function createKakaoAuth({env,origin,bridge,current,login,reply,limit,fet
   const path=url.pathname.replace(/^\/api/,'');
   if(path==='/auth/kakao/start'&&req.method==='POST'){
    assert(enabled,'카카오 로그인 연결을 준비 중입니다.',503);
-   const linking=b.link===true;assert(!linking||u,'기존 계정에 로그인한 후 연결해 주세요.',401);
+   assert(b.link!==true,'카카오 계정으로 로그인해 주세요.',403);const linking=false;assert(!linking||u,'기존 계정에 로그인한 후 연결해 주세요.',401);
    assert(linking||b.agree===true,'이용약관과 개인정보 안내를 확인해 주세요.');
    limit('kakao-start',300,60000);
    const state=token(),binding=token(),stateId='oauth_'+hash(state);

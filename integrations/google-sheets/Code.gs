@@ -19,13 +19,16 @@ function doGet(){return output_({ok:false,status:405,error:'Server-authenticated
 function output_(data){return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);}
 function need_(condition,message,status){if(!condition){const e=new Error(message);e.status=status||400;throw e;}}
 function same_(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
+let ACTIVE_STORE,ROW_CACHE;
 function doPost(e){
+ ACTIVE_STORE=null;ROW_CACHE={};
  let lock;
  try{
   need_(e&&e.postData&&e.postData.contents.length<=65536,'Request too large',413);
   const req=JSON.parse(e.postData.contents),key=PropertiesService.getScriptProperties().getProperty('BRIDGE_KEY');
   need_(key&&same_(req.key,key),'Unauthorized bridge request',403);
   need_(TABLES[req.table]||req.action==='tradeAction','Unknown table');
+  if(['list','get','sessionUser'].includes(req.action))return output_({ok:true,result:operation_(req)});
   lock=LockService.getScriptLock();need_(lock.tryLock(5000),'요청이 많습니다. 잠시 후 다시 시도해 주세요.',429);
   const result=operation_(req);
   SpreadsheetApp.flush();
@@ -33,11 +36,12 @@ function doPost(e){
  }catch(err){return output_({ok:false,status:err.status||500,error:err.status?err.message:'시트 처리 중 오류가 발생했습니다.'});}
  finally{if(lock&&lock.hasLock())lock.releaseLock();}
 }
-function sheet_(table){return SpreadsheetApp.openById(STORE_ID).getSheetByName(TABLES[table]);}
+function sheet_(table){ACTIVE_STORE=ACTIVE_STORE||SpreadsheetApp.openById(STORE_ID);return ACTIVE_STORE.getSheetByName(TABLES[table]);}
 function rows_(table){
+ ROW_CACHE=ROW_CACHE||{};if(ROW_CACHE[table])return ROW_CACHE[table];
  const s=sheet_(table),last=s.getLastRow();need_(last<=1001,'저장소 용량 확인이 필요합니다.',503);if(last<2)return [];
  const width=table==='listings'?LIST_HEADERS.length:3;
- return s.getRange(2,1,last-1,width).getValues().map((row,i)=>{
+ return ROW_CACHE[table]=s.getRange(2,1,last-1,width).getValues().map((row,i)=>{
   if(table!=='listings'){try{return {row:i+2,data:JSON.parse(row[2])};}catch(_){return {row:i+2,data:null};}}
   const data={};LIST_HEADERS.forEach((h,j)=>data[h]=row[j] instanceof Date?row[j].toISOString():row[j]);return {row:i+2,data};
  }).filter(x=>x.data&&x.data.id);
@@ -48,7 +52,7 @@ function put_(table,data){
  const s=sheet_(table),existing=rows_(table).find(x=>x.data.id===data.id);
  need_(existing||s.getLastRow()<1001,'접수 한도에 도달했습니다. 운영자에게 문의해 주세요.',503);
  const values=table==='listings'?LIST_HEADERS.map(h=>safe_(data[h]??'')):[safe_(data.id),new Date().toISOString(),JSON.stringify(data)];
- s.getRange(existing?existing.row:s.getLastRow()+1,1,1,values.length).setValues([values]);return data;
+ s.getRange(existing?existing.row:s.getLastRow()+1,1,1,values.length).setValues([values]);delete ROW_CACHE[table];return data;
 }
 function listingSave_(data){
  const all=rows_('listings').map(x=>x.data),old=all.find(x=>x.id===data.id),now=Date.now();
@@ -86,10 +90,11 @@ function tradeAction_(req){
  return put_('trades',t);
 }
 function operation_(r){
+ if(r.action==='sessionUser'){const s=rows_('sessions').find(x=>x.data.id===r.id)?.data;if(!s||s.purpose||Date.parse(s.expires_at)<=Date.now())return null;const u=rows_('users').find(x=>x.data.id===s.user_id)?.data;return u&&!u.suspended_at&&u.kakao_subject?u:null;}
  if(r.action==='oauthConsume'){
   const entry=rows_('sessions').find(x=>x.data.id===r.id);
   need_(entry&&entry.data.purpose==='kakao'&&same_(entry.data.browser_hash,r.browser_hash)&&Date.parse(entry.data.expires_at)>Date.now(),'로그인 요청이 만료됐습니다.',400);
-  sheet_('sessions').deleteRow(entry.row);return entry.data;
+  sheet_('sessions').deleteRow(entry.row);delete ROW_CACHE.sessions;return entry.data;
  }
  if(r.action==='kakaoUser'){
   need_(typeof r.subject==='string'&&/^[a-f0-9]{64}$/.test(r.subject),'Invalid identity');
@@ -110,13 +115,13 @@ function operation_(r){
  if(r.action==='get')return rows_(r.table).find(x=>x.data.id===r.id)?.data||null;
  if(r.action==='put'){
   if(r.table==='users'){const all=rows_('users').map(x=>x.data),old=all.find(x=>x.id===r.data.id);need_(old||all.length<500,'가입 접수 한도입니다.',503);need_(!all.some(x=>x.id!==r.data.id&&x.handle===r.data.handle),'이미 등록된 아이디입니다.',409);}
-  if(r.table==='sessions'){const s=sheet_('sessions');rows_('sessions').filter(x=>Date.parse(x.data.expires_at)<Date.now()).sort((a,b)=>b.row-a.row).forEach(x=>s.deleteRow(x.row));}
+  if(r.table==='sessions'){const s=sheet_('sessions');rows_('sessions').filter(x=>Date.parse(x.data.expires_at)<Date.now()).sort((a,b)=>b.row-a.row).forEach(x=>s.deleteRow(x.row));delete ROW_CACHE.sessions;}
   if(r.table==='trades'){const all=rows_('trades').map(x=>x.data);need_(!all.some(x=>x.id!==r.data.id&&x.listing_id===r.data.listing_id&&x.requester_id===r.data.requester_id&&['requested','accepted'].includes(x.status)),'이미 진행 중인 거래 요청이 있습니다.',409);}
   if(r.table==='listings')return listingSave_(r.data);
   if(r.table==='users'){const old=rows_('users').find(x=>x.data.id===r.data.id)?.data;if(old?.kakao_subject){r.data.kakao_subject=old.kakao_subject;r.data.kakao_linked_at=old.kakao_linked_at;}}
   return put_(r.table,r.data);
  }
- if(r.action==='remove'){const entry=rows_(r.table).find(x=>x.data.id===r.id);if(entry)sheet_(r.table).deleteRow(entry.row);return {ok:true};}
+ if(r.action==='remove'){const entry=rows_(r.table).find(x=>x.data.id===r.id);if(entry){sheet_(r.table).deleteRow(entry.row);delete ROW_CACHE[r.table];}return {ok:true};}
  if(r.action==='listingSave')return listingSave_(r.data);
  if(r.action==='tradeAction')return tradeAction_(r);
  need_(false,'Unknown action');
