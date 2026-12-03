@@ -48,7 +48,7 @@ export async function createApp(env=process.env){
      const servers=pool?(await pool.query('SELECT id,game_id,name FROM servers WHERE active ORDER BY name')).rows:[];
      const adClient=/^ca-pub-\d{16}$/.test(env.ADSENSE_CLIENT||'')?env.ADSENSE_CLIENT:'';
      const adSlot=/^\d+$/.test(env.ADSENSE_SLOT||'')?env.ADSENSE_SLOT:'';
-     return json(res,200,{games,servers,ready:!!pool,beta:env.PUBLIC_BETA!=='false',contact:env.OPERATOR_CONTACT||'',ads:env.ADS_ENABLED==='true'&&adClient&&adSlot?{client:adClient,slot:adSlot}:null});
+     return json(res,200,{games,servers,ready:!!pool,beta:env.PUBLIC_BETA!=='false',testBeta:env.TEST_BETA==='true',contact:env.OPERATOR_CONTACT||'',ads:env.ADS_ENABLED==='true'&&adClient&&adSlot?{client:adClient,slot:adSlot}:null});
     }
     assert(pool,'저장소 연결을 준비하고 있습니다. 등록 기능은 아직 열리지 않았습니다.',503);
     const u=await current(req);
