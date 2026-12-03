@@ -1,0 +1,12 @@
+# 체험 버전 검증 기록
+- 공개 주소: https://game-trade-hub-preview.onrender.com
+- 실행 파일: src/preview-server.js (DB 모듈 import 없음)
+- 배포된 코드: 54cfa8169b2a256b2aa05d6cea5a4da9a85bce17
+- 클라우드 검증: https://github.com/GaeTaeng/game-trade-hub/actions/runs/47033693985
+- 단위·API: 25개 통과. 브라우저: PC·모바일 총 4개 동선 통과.
+- 외부 실주소 검증 통과: https://github.com/GaeTaeng/game-trade-hub/actions/runs/47034123883
+- Render 배포 상태 live 확인. 관리형 PostgreSQL 인스턴스 없음 확인.
+- 서버는 GET/HEAD만 허용. 공용 API 쓰기 405, 읽기 404.
+- 체험 입력은 브라우저 페이지 메모리에만 있고 새로고침 시 초기화.
+- Google Sheets, 실제 계정·거래·광고는 미연결.
+- DB가 포함된 과거 배포 계획은 미적용이며 현재 render.yaml에는 체험 웹 서버만 존재.
