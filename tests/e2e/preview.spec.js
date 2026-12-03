@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 test('database-free preview displays examples, closes writes and enforces one listing',async({browser},info)=>{
  const context=await browser.newContext({baseURL:'http://127.0.0.1:3200',viewport:info.project.use.viewport});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/');await expect(page.locator('#preview-banner')).toContainText('서버 저장·실제 거래 없음');await expect(page.getByText('[예시] 사냥 금전 3만, 분할 거래 가능',{exact:true})).toBeVisible();
+ await page.goto('/');await expect(page.locator('#preview-banner')).toContainText('현재 등록은 실제 시트에 저장되지 않습니다.');await expect(page.getByText('[예시] 사냥 금전 3만, 분할 거래 가능',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'시작하기',exact:true}).click();await page.getByRole('button',{name:'판매자 체험',exact:true}).click();
  await page.goto('/new'); // Full navigation intentionally resets volatile demo state.
  await expect(page.getByRole('button',{name:'로그인',exact:true}).first()).toBeVisible();
