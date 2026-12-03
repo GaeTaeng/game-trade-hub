@@ -8,6 +8,7 @@ test('two real accounts publish, request and confirm a trade',async({browser},in
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'계정 만들기'}).click();
   await expect(page.getByTestId('recovery')).toBeVisible();await page.getByRole('button',{name:'보관했습니다'}).click();
  }
+ await sp.goto('/');await sp.screenshot({path:'test-results/market-'+info.project.name+'.png',fullPage:true});
  const errors=[];sp.on('pageerror',e=>errors.push(e.message));bp.on('pageerror',e=>errors.push(e.message));
  await register(sp,'seller_'+suffix,'판매테스터');await sp.goto('/new');
  await sp.getByLabel('서버',{exact:true}).selectOption({label:'백운1'});

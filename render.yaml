@@ -7,7 +7,7 @@ services:
     plan: free
     region: singapore
     branch: main
-    buildCommand: npm install --omit=dev --ignore-scripts
+    buildCommand: npm ci --omit=dev --ignore-scripts
     startCommand: npm start
     healthCheckPath: /readyz
     autoDeployTrigger: checksPass
@@ -15,7 +15,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
-        value: 24.11.1
+        value: 24.22.3
       - key: PUBLIC_BETA
         value: "true"
       - key: TEST_BETA
