@@ -71,22 +71,25 @@ function listingSave_(data){
 function tradeAction_(req){
  const t=rows_('trades').find(x=>x.data.id===req.id)?.data;
  need_(t&&(t.owner_id===req.user_id||t.requester_id===req.user_id),'거래 당사자만 처리할 수 있습니다.',403);
- const own=t.owner_id===req.user_id,action=req.data.action;
- if(action==='accept'){need_(own&&t.status==='requested','작성자가 대기 요청을 수락할 수 있습니다.',409);t.status='accepted';}
+ const own=t.owner_id===req.user_id,action=req.data.action,now=new Date().toISOString();
+ need_(t.owner_id!==t.requester_id,'본인과 거래할 수 없습니다.',400);
+ if(action==='accept'){need_(own&&t.status==='requested','작성자가 대기 요청을 수락할 수 있습니다.',409);t.status='accepted';t.accepted_at=t.accepted_at||now;}
  else if(action==='cancel'){need_(['requested','accepted','cancelled'].includes(t.status),'진행 중인 거래만 취소할 수 있습니다.',409);t.status='cancelled';}
  else if(action==='dispute'){need_(['accepted','completed','disputed'].includes(t.status),'거래 상태를 확인해 주세요.',409);t.status='disputed';}
  else if(action==='confirm'){
   if(t.status==='completed')return t;
   need_(t.status==='accepted','수락된 거래만 확인할 수 있습니다.',409);
   t[own?'owner_confirmed':'requester_confirmed']=true;
+  const stamp=own?'owner_confirmed_at':'requester_confirmed_at';t[stamp]=t[stamp]||now;
   if(t.owner_confirmed&&t.requester_confirmed){
    const l=rows_('listings').find(x=>x.data.id===t.listing_id)?.data;
    need_(l&&l.status!=='hidden','매물 상태를 확인해 주세요.',409);
-   const applied=JSON.parse(l.applied_trade_ids||'[]');if(applied.includes(t.id)){t.status='completed';return put_('trades',t);}need_(Number(l.quantity)>=Number(t.quantity),'매물 잔여 수량을 확인해 주세요.',409);const total=Number(l.quantity),remaining=total-Number(t.quantity);
+   const applied=JSON.parse(l.applied_trade_ids||'[]');if(applied.includes(t.id)){t.status='completed';t.completed_at=t.completed_at||l.updated_at||now;t.updated_at=now;return put_('trades',t);}need_(Number(l.quantity)>=Number(t.quantity),'매물 잔여 수량을 확인해 주세요.',409);const total=Number(l.quantity),remaining=total-Number(t.quantity);
    l.total_price=remaining?Math.round(Number(l.total_price)*remaining/total):0;l.quantity=remaining;
-   l.applied_trade_ids=JSON.stringify(applied.concat(t.id));if(!remaining)l.status='closed';l.updated_at=new Date().toISOString();put_('listings',l);t.status='completed';
+   l.applied_trade_ids=JSON.stringify(applied.concat(t.id));if(!remaining)l.status='closed';l.updated_at=new Date().toISOString();put_('listings',l);t.status='completed';t.completed_at=t.completed_at||now;
   }
  }else need_(false,'Invalid trade action');
+ t.updated_at=now;
  return put_('trades',t);
 }
 function operation_(r){
@@ -116,7 +119,7 @@ function operation_(r){
  if(r.action==='put'){
   if(r.table==='users'){const all=rows_('users').map(x=>x.data),old=all.find(x=>x.id===r.data.id);need_(old||all.length<500,'가입 접수 한도입니다.',503);need_(!all.some(x=>x.id!==r.data.id&&x.handle===r.data.handle),'이미 등록된 아이디입니다.',409);}
   if(r.table==='sessions'){const s=sheet_('sessions');rows_('sessions').filter(x=>Date.parse(x.data.expires_at)<Date.now()).sort((a,b)=>b.row-a.row).forEach(x=>s.deleteRow(x.row));delete ROW_CACHE.sessions;}
-  if(r.table==='trades'){const all=rows_('trades').map(x=>x.data);need_(!all.some(x=>x.id!==r.data.id&&x.listing_id===r.data.listing_id&&x.requester_id===r.data.requester_id&&['requested','accepted'].includes(x.status)),'이미 진행 중인 거래 요청이 있습니다.',409);}
+  if(r.table==='trades'){const all=rows_('trades').map(x=>x.data),old=all.find(x=>x.id===r.data.id);need_(r.data.owner_id&&r.data.requester_id&&r.data.owner_id!==r.data.requester_id,'본인과 거래할 수 없습니다.');if(old)need_(['owner_id','requester_id','listing_id','quantity','price','kind','game_id','server_id'].every(k=>old[k]===r.data[k]),'거래 당사자와 조건은 변경할 수 없습니다.',409);need_(!all.some(x=>x.id!==r.data.id&&x.listing_id===r.data.listing_id&&x.requester_id===r.data.requester_id&&['requested','accepted'].includes(x.status)),'이미 진행 중인 거래 요청이 있습니다.',409);}
   if(r.table==='listings')return listingSave_(r.data);
   if(r.table==='users'){const old=rows_('users').find(x=>x.data.id===r.data.id)?.data;if(old?.kakao_subject){r.data.kakao_subject=old.kakao_subject;r.data.kakao_linked_at=old.kakao_linked_at;}}
   return put_(r.table,r.data);

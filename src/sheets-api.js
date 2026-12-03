@@ -1,3 +1,4 @@
+import {confirmedTrades,publicTradeHistory} from './trade-history.js';
 import {createReadCache} from './read-cache.js';
 import {appendCookie,createKakaoAuth} from './kakao-auth.js';
 import {randomUUID} from 'node:crypto';
@@ -25,7 +26,7 @@ export function createSheetsApi(env,options={}){
  async function current(req,{fresh=false}={}){const raw=(req.headers.cookie||'').match(/(?:^|;\s*)sid=([A-Za-z0-9_-]+)/)?.[1];if(!raw)return null;const u=await reads.read('auth:'+hash(raw),()=>bridge('sessionUser','sessions',{id:hash(raw)}),{fresh});return u&&!u.suspended_at&&u.kakao_subject?u:null;}
  async function login(res,u){const raw=token();await put('sessions',{id:hash(raw),user_id:u.id,expires_at:new Date(Date.now()+604800000).toISOString()});appendCookie(res,'sid='+raw+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'+(secure?'; Secure':''));}
  async function body(req){let size=0,chunks=[];for await(const p of req){size+=p.length;assert(size<=16384,'입력 내용이 너무 깁니다.',413);chunks.push(p);}try{return JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{throw new HttpError(400,'요청 형식을 확인해 주세요.');}}
- const stats=(trades,id)=>{const list=trades.filter(x=>x.status==='completed'&&(x.owner_id===id||x.requester_id===id));return {confirmed:list.length,partners:new Set(list.map(x=>x.owner_id===id?x.requester_id:x.owner_id)).size};};
+ const stats=(trades,id)=>{const list=confirmedTrades(trades).filter(x=>x.owner_id===id||x.requester_id===id);return {confirmed:list.length,partners:new Set(list.map(x=>x.owner_id===id?x.requester_id:x.owner_id)).size};};
  function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
  const kakao=createKakaoAuth({env,origin,bridge,current,login,reply,limit,fetcher:options.kakaoFetch});
  return async(req,res)=>{
@@ -52,7 +53,12 @@ export function createSheetsApi(env,options={}){
    if(p==='/me/listings'){auth();return reply(res,200,{listings:(await all('listings')).filter(x=>x.owner_id===u.id).map(publicListing)});}
    if(p==='/me/favorites'){auth();const [favorites,listings]=await Promise.all([all('favorites'),all('listings')]);const ids=favorites.filter(x=>x.user_id===u.id).map(x=>x.listing_id);return reply(res,200,{listings:listings.filter(x=>ids.includes(x.id)&&x.status!=='hidden').map(publicListing)});}
    const profile=p.match(/^\/users\/([a-z0-9_-]+)$/);
-   if(profile){const user=(await all('users')).find(x=>x.handle===profile[1]&&!x.suspended_at);assert(user,'프로필을 찾을 수 없습니다.',404);return reply(res,200,{user:publicUser(user),stats:stats(await all('trades'),user.id),listings:(await all('listings')).filter(x=>x.owner_id===user.id&&active(x)).map(publicListing)});}
+   if(profile){
+    const [users,trades,listings]=await Promise.all([all('users'),all('trades'),all('listings')]);
+    const user=users.find(x=>x.handle===profile[1]&&!x.suspended_at);assert(user,'프로필을 찾을 수 없습니다.',404);
+    const activity=publicTradeHistory({trades,users,listings,userId:user.id,page:url.searchParams.get('history_page')});
+    return reply(res,200,{user:publicUser(user),...activity,listings:listings.filter(x=>x.owner_id===user.id&&active(x)).map(publicListing)});
+   }
    if(p==='/listings'&&method==='POST'){
     auth();const x=listingInput(b);assert(x.game==='dokkaebi'&&SERVERS.some(s=>s.id===x.server),'게임과 서버를 확인해 주세요.');
     const now=new Date().toISOString(),l={...x,id:randomUUID(),owner_id:u.id,game_id:x.game,server_id:x.server,handle:u.handle,nickname:u.nickname,status:'active',created_at:now,updated_at:now,expires_at:new Date(Date.now()+259200000).toISOString(),applied_trade_ids:'[]'};
@@ -66,7 +72,7 @@ export function createSheetsApi(env,options={}){
     if(listing[2]==='trades'&&method==='POST'){
      assert(active(l),'현재 거래할 수 없는 매물입니다.',409);assert(l.owner_id!==u.id,'본인 매물에는 요청할 수 없습니다.');
      const quantity=integer(b.quantity);assert(quantity<=Number(l.quantity)&&(l.divisible||quantity===Number(l.quantity)),'수량과 분할 여부를 확인해 주세요.');
-     const t={id:randomUUID(),listing_id:l.id,owner_id:l.owner_id,requester_id:u.id,quantity,price:proportionalPrice(l.total_price,l.quantity,quantity),title:l.title,kind:l.kind,owner_name:l.nickname,requester_name:u.nickname,status:'requested',owner_confirmed:false,requester_confirmed:false,created_at:new Date().toISOString()};
+     const t={id:randomUUID(),listing_id:l.id,owner_id:l.owner_id,requester_id:u.id,quantity,price:proportionalPrice(l.total_price,l.quantity,quantity),title:l.title,kind:l.kind,game_id:l.game_id,server_id:Number(l.server_id),owner_name:l.nickname,requester_name:u.nickname,status:'requested',owner_confirmed:false,requester_confirmed:false,created_at:new Date().toISOString()};
      await put('trades',t);return reply(res,201,{id:t.id});
     }
     assert(l.owner_id===u.id,'본인 매물만 변경할 수 있습니다.',403);
@@ -77,7 +83,7 @@ export function createSheetsApi(env,options={}){
     else throw new HttpError(405,'허용되지 않은 요청입니다.');
     await bridge('listingSave','listings',{data:changed});return reply(res,200,{ok:true});
    }
-   if(p==='/trades'&&method==='GET'){auth();return reply(res,200,{trades:(await all('trades')).filter(x=>x.owner_id===u.id||x.requester_id===u.id)});}
+   if(p==='/trades'&&method==='GET'){auth();const [trades,users]=await Promise.all([all('trades'),all('users')]);return reply(res,200,{trades:trades.filter(x=>x.owner_id===u.id||x.requester_id===u.id).map(t=>{const partner=users.find(x=>x.id===(t.owner_id===u.id?t.requester_id:t.owner_id)&&!x.suspended_at);return {...t,counterparty:partner?{handle:partner.handle,nickname:partner.nickname}:null};})});}
    const trade=p.match(/^\/trades\/([a-f0-9-]{36})\/action$/);
    if(trade&&method==='POST'){auth();await bridge('tradeAction','trades',{id:trade[1],user_id:u.id,data:{action:text(b.action,20,1)}});return reply(res,200,{ok:true});}
    const favorite=p.match(/^\/favorites\/([a-f0-9-]{36})$/);
