@@ -30,6 +30,10 @@ test('shared sheet API stores submissions, shares public listings and protects p
  const profile=await req('/users/sheet_seller');assert.equal(profile.data.user.password_hash,undefined);assert.equal(profile.data.user.recovery_hash,undefined);
  assert.equal((await req('/me','GET',null,a.cookie)).data.user.role,'member');
  const meta=await req('/meta');assert.equal(meta.data.storage,'sheets');assert.equal(meta.data.preview,false);
+ assert.equal(meta.data.servers.length,48);assert.equal(new Set(meta.data.servers.map(s=>s.id)).size,48);assert.equal(new Set(meta.data.servers.map(s=>s.name)).size,48);
+ assert.deepEqual(meta.data.servers.filter(s=>s.id<=6).sort((a,b)=>a.id-b.id).map(s=>s.name),['백운1','해월1','유희1','묘롱1','복분1','아산1']);
+ for(const name of ['몽련3','무이2','이세3']){const server=meta.data.servers.find(s=>s.name===name);assert.ok(server);const made=await req('/listings','POST',{...listing,server:server.id},a.cookie);assert.equal(made.status,201);const filtered=await req('/listings?server='+server.id);assert.equal(filtered.data.listings[0].server_name,name);assert.equal(filtered.data.total,1);assert.equal((await req('/listings/'+made.data.id,'PATCH',{status:'closed'},a.cookie)).status,200);}
+ assert.equal((await req('/listings','POST',{...listing,server:99999},a.cookie)).status,400);
  assert.equal((await req('/admin/reports','GET',null,b.cookie)).status,403);
  assert.equal((await req('/listings','POST',{...listing,server:2,contact_url:'https://evil.test'},a.cookie)).status,400);
  assert.equal((await req('/auth/logout','POST',{},a.cookie)).status,200);

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {HttpError,assert,text,integer,handle,password,hash,token,secretHash,secretVerify,listingInput,proportionalPrice} from './domain.js';
-export const SERVERS=['백운1','해월1','유희1','묘롱1','복분1','아산1'].map((name,i)=>({id:i+1,game_id:'dokkaebi',name}));
+import {SERVERS} from '../public/servers.js';
+export {SERVERS};
 const GAME={slug:'dokkaebi',name:'도깨비의 세계',currency:'금전',unit:1000};
 const publicUser=u=>({id:u.id,handle:u.handle,nickname:u.nickname,bio:u.bio||'',created_at:u.created_at});
 const publicListing=l=>{const {applied_trade_ids,...safe}=l;return {...safe,server_name:SERVERS.find(x=>x.id===Number(l.server_id))?.name||String(l.server_id),game_name:GAME.name,currency:GAME.currency,unit:GAME.unit,quantity:Number(l.quantity),total_price:Number(l.total_price),divisible:l.divisible===true||l.divisible==='true'};};

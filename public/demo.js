@@ -1,10 +1,11 @@
 // Browser-only, volatile demonstration. Never writes to the server, a Sheet, or a database.
+import {SERVERS} from './servers.js';
 let state;
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const stamp=()=>new Date().toISOString();
 function initial(){
  const users=[{id:id(101),handle:'example_seller',nickname:'예시 판매자',bio:'서비스 화면을 살펴보기 위한 가상 프로필입니다.',role:'member',created_at:stamp()},{id:id(102),handle:'example_buyer',nickname:'예시 구매자',bio:'실제 이용자나 거래 실적이 아닙니다.',role:'member',created_at:stamp()},{id:id(103),handle:'example_admin',nickname:'예시 운영자',bio:'운영 화면 체험 계정입니다.',role:'admin',created_at:stamp()}];
- const servers=['백운1','해월1','유희1','묘롱1','복분1','아산1'].map((name,i)=>({id:i+1,game_id:'dokkaebi',name}));
+ const servers=SERVERS;
  const listings=[
  ['사냥 금전 3만, 분할 거래 가능',1,30000,24000,'sell',0],
  ['금전 5만 구합니다',2,50000,38000,'buy',1],
@@ -12,7 +13,7 @@ function initial(){
  ['소량 금전 1만 판매합니다',4,10000,8500,'sell',1],
  ['금전 4만 한 번에 판매합니다',5,40000,30000,'sell',0],
  ['금전 3만 구합니다',6,30000,22500,'buy',1]
- ].map(([title,server,quantity,price,kind,who],i)=>({id:id(i+1),owner_id:users[who].id,game_id:'dokkaebi',game_name:'도깨비의 세계',server_id:server,server_name:servers[server-1].name,kind,title:'[예시] '+title,description:'화면과 거래 흐름을 확인하기 위한 가상 매물입니다. 실제 거래 상대·현재 시세가 아니며 오픈채팅으로 연결되지 않습니다.',quantity,total_price:price,divisible:true,contact_url:'https://open.kakao.com/o/DemoOnly',status:'active',currency:'금전',unit:1000,handle:users[who].handle,nickname:users[who].nickname,created_at:stamp(),updated_at:stamp(),expires_at:new Date(Date.now()+259200000).toISOString()}));
+ ].map(([title,server,quantity,price,kind,who],i)=>({id:id(i+1),owner_id:users[who].id,game_id:'dokkaebi',game_name:'도깨비의 세계',server_id:server,server_name:servers.find(s=>s.id===server).name,kind,title:'[예시] '+title,description:'화면과 거래 흐름을 확인하기 위한 가상 매물입니다. 실제 거래 상대·현재 시세가 아니며 오픈채팅으로 연결되지 않습니다.',quantity,total_price:price,divisible:true,contact_url:'https://open.kakao.com/o/DemoOnly',status:'active',currency:'금전',unit:1000,handle:users[who].handle,nickname:users[who].nickname,created_at:stamp(),updated_at:stamp(),expires_at:new Date(Date.now()+259200000).toISOString()}));
  return {users,servers,listings,current:null,trades:[],favorites:[],reports:[]};
 }
 const requireUser=()=>{if(!state.current)throw Error('체험 계정을 선택해 주세요.');return state.current;};

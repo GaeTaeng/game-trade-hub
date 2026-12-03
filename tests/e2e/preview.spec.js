@@ -7,6 +7,7 @@ test('database-free preview displays examples, closes writes and enforces one li
  await expect(page.getByRole('button',{name:'로그인',exact:true}).first()).toBeVisible();
  await page.getByRole('button',{name:'계정 전환',exact:true}).click();await page.getByRole('button',{name:'판매자 체험',exact:true}).click();
  await expect(page.getByRole('heading',{name:'새 매물 등록'})).toBeVisible();
+ await expect(page.getByLabel('서버',{exact:true}).locator('option')).toHaveCount(49);await page.getByLabel('서버',{exact:true}).selectOption({label:'이세3'});await expect(page.getByLabel('서버',{exact:true})).not.toHaveValue('');
  await page.getByLabel('서버',{exact:true}).selectOption({label:'백운1'});
  await page.getByLabel('매물 제목').fill('중복 등록 차단 체험');await page.getByLabel('재화 수량').fill('1000');await page.getByLabel('총 거래 금액 · 원').fill('800');
  await page.getByRole('button',{name:'무료로 매물 등록'}).click();await expect(page.locator('.form-error')).toContainText('활성 매물 1개');

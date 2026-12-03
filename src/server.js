@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { database, migrate, transaction } from './db.js';
 import { HttpError, assert, text, integer, contact, handle, password, hash, token, secretHash, secretVerify, listingInput, escapeHtml, proportionalPrice } from './domain.js';
 
-const assets={ '/demo.js':['demo.js','text/javascript; charset=utf-8'], '/preview-config.js':['preview-config.js','text/javascript; charset=utf-8'], '/app.js':['app.js','text/javascript; charset=utf-8'], '/styles.css':['styles.css','text/css; charset=utf-8'], '/icon.svg':['icon.svg','image/svg+xml'] };
+const assets={ '/servers.js':['servers.js','text/javascript; charset=utf-8'], '/demo.js':['demo.js','text/javascript; charset=utf-8'], '/preview-config.js':['preview-config.js','text/javascript; charset=utf-8'], '/app.js':['app.js','text/javascript; charset=utf-8'], '/styles.css':['styles.css','text/css; charset=utf-8'], '/icon.svg':['icon.svg','image/svg+xml'] };
 const userFields='id,handle,nickname,bio,role,created_at';
 const projection="l.id,l.owner_id,l.game_id,l.server_id,l.kind,l.title,l.description,l.quantity::int,l.total_price::int,l.divisible,l.contact_url,l.status,l.created_at,l.updated_at,l.expires_at,u.handle,u.nickname,s.name AS server_name,g.name AS game_name,g.currency,g.unit";
 const joins='FROM listings l JOIN users u ON u.id=l.owner_id JOIN servers s ON s.id=l.server_id JOIN games g ON g.slug=l.game_id';

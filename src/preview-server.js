@@ -3,11 +3,11 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {createSheetsApi} from './sheets-api.js';
-const files={'/app.js':['app.js','text/javascript'],'/demo.js':['demo.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml']};
+const files={'/servers.js':['servers.js','text/javascript'],'/app.js':['app.js','text/javascript'],'/demo.js':['demo.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml']};
 export async function createPreview(env=process.env,options={}){
  const sheetsEnabled=!!(env.SHEETS_WEBAPP_URL&&env.SHEETS_BRIDGE_KEY);
  const sheetsApi=sheetsEnabled?createSheetsApi(env,options):null;
- const html=(await readFile(new URL('../public/index.html',import.meta.url),'utf8')).replaceAll('{{TITLE}}','모아장터 · 서비스 체험').replaceAll('{{DESCRIPTION}}','DB 없이 둘러보는 게임 거래 서비스 제안입니다. 모든 매물과 계정은 체험용 예시입니다.').replaceAll('{{URL}}','/');
+ const html=(await readFile(new URL('../public/index.html',import.meta.url),'utf8')).replaceAll('{{TITLE}}',sheetsEnabled?'모아장터 · 도깨비의 세계 거래 장터':'모아장터 · 서비스 체험').replaceAll('{{DESCRIPTION}}',sheetsEnabled?'도깨비의 세계 전체 서버의 금전 거래 매물을 등록하고 오픈채팅으로 연락하세요. 매물 등록·조회 무료.':'DB 없이 둘러보는 게임 거래 서비스 제안입니다. 모든 매물과 계정은 체험용 예시입니다.').replaceAll('{{URL}}','/');
  const assets=new Map(await Promise.all(Object.entries(files).map(async([path,[file,type]])=>[path,{body:await readFile(new URL('../public/'+file,import.meta.url)),type}])));
  return http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('X-Robots-Tag','noindex, nofollow');

@@ -65,3 +65,6 @@ INSERT INTO games(slug,name,currency,unit) VALUES ('dokkaebi','도깨비의 세�
 INSERT INTO servers(game_id,name)
 SELECT 'dokkaebi',n||i FROM unnest(ARRAY['해월','무이','백운','유희','해일','괴량','묘롱','몽련','복분','소운','아산','홍미희','공월아','강이태','비영']) n CROSS JOIN generate_series(1,3) i
 ON CONFLICT DO NOTHING;
+
+-- 2026-12-02 new servers. Keep existing database IDs unchanged.
+INSERT INTO servers(game_id,name) SELECT 'dokkaebi','이세'||i FROM generate_series(1,3) i ON CONFLICT DO NOTHING;

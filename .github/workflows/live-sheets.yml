@@ -14,4 +14,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.3'
+      - name: Allow Render auto-deploy to settle
+        run: sleep 45
       - run: node scripts/verify-live-sheets.mjs
