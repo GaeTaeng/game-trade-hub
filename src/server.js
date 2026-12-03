@@ -163,7 +163,7 @@ export async function createApp(env=process.env){
         const l=(await c.query('SELECT * FROM listings WHERE id=$1 FOR UPDATE',[t.listing_id])).rows[0];
         assert(l.status!=='hidden'&&Number(l.quantity)>=Number(t.quantity),'매물 잔여 수량을 확인해야 합니다. 운영자에게 문의해 주세요.',409);
         const remaining=Number(l.quantity)-Number(t.quantity);
-        await c.query("UPDATE listings SET quantity=$1,total_price=$2,status=CASE WHEN $1=0 THEN 'closed' ELSE status END,updated_at=now() WHERE id=$3",[remaining,remaining?proportionalPrice(l.total_price,l.quantity,remaining):0,l.id]);
+        await c.query("UPDATE listings SET quantity=$1::bigint,total_price=$2::bigint,status=CASE WHEN $1::bigint=0 THEN 'closed' ELSE status END,updated_at=now() WHERE id=$3",[remaining,remaining?proportionalPrice(l.total_price,l.quantity,remaining):0,l.id]);
         await c.query("UPDATE trades SET status='completed' WHERE id=$1",[t.id]);
        }
       }await audit(c,u.id,'trade.'+action,t.id);

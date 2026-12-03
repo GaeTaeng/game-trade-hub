@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createApp} from '../src/server.js';
+import {migrate} from '../src/db.js';
 test('real Postgres API, ownership, sessions, trades and moderation',{skip:!process.env.DATABASE_URL},async t=>{
  const instance=await createApp({DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:'test',APP_ORIGIN:'http://test.local',PUBLIC_BETA:'true'});
  await instance.pool.query('TRUNCATE users CASCADE');
@@ -12,7 +13,7 @@ test('real Postgres API, ownership, sessions, trades and moderation',{skip:!proc
  }
  let a,b,c,lid,tid,server,meta,recovery;
  try{
- await t.test('database migration can be repeated',async()=>{assert.equal((await request('/meta')).status,200);meta=(await request('/meta')).data;server=meta.servers[0].id;assert.equal(meta.ads,null);assert.equal(meta.games[0].slug,'dokkaebi');});
+ await t.test('database migration can be repeated',async()=>{await migrate(instance.pool);assert.equal((await request('/meta')).status,200);meta=(await request('/meta')).data;server=meta.servers[0].id;assert.equal(meta.ads,null);assert.equal(meta.games[0].slug,'dokkaebi');});
  await t.test('registration and explicit privacy agreement',async()=>{
   assert.equal((await request('/auth/register','POST',{handle:'seller_1',nickname:'판매자',password:'Seller password 123!'})).status,400);
   a=await request('/auth/register','POST',{handle:'seller_1',nickname:'판매자',password:'Seller password 123!',agree:true});

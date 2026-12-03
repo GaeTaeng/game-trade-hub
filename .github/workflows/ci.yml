@@ -29,6 +29,8 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts
+      - name: Export dependency lock for remote review
+        run: node -e "process.stdout.write('LOCKFILE_START\n'+require('node:fs').readFileSync('package-lock.json','utf8')+'LOCKFILE_END\n')"
       - run: npm run check
       - run: npm test
       - run: npx playwright install --with-deps chromium
