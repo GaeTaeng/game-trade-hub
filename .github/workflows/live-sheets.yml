@@ -1,0 +1,17 @@
+name: Live Sheets verification
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/verify-live-sheets.mjs', '.github/workflows/live-sheets.yml']
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: node scripts/verify-live-sheets.mjs
