@@ -86,6 +86,26 @@ function tradeAction_(req){
  return put_('trades',t);
 }
 function operation_(r){
+ if(r.action==='oauthConsume'){
+  const entry=rows_('sessions').find(x=>x.data.id===r.id);
+  need_(entry&&entry.data.purpose==='kakao'&&same_(entry.data.browser_hash,r.browser_hash)&&Date.parse(entry.data.expires_at)>Date.now(),'로그인 요청이 만료됐습니다.',400);
+  sheet_('sessions').deleteRow(entry.row);return entry.data;
+ }
+ if(r.action==='kakaoUser'){
+  need_(typeof r.subject==='string'&&/^[a-f0-9]{64}$/.test(r.subject),'Invalid identity');
+  const all=rows_('users').map(x=>x.data),existing=all.find(x=>x.kakao_subject===r.subject);
+  if(r.target_user_id){
+   const target=all.find(x=>x.id===r.target_user_id);need_(target&&!target.suspended_at,'연결할 계정을 확인해 주세요.',403);
+   need_(!existing||existing.id===target.id,'다른 사이트 계정에 연결된 카카오 계정입니다.',409);
+   need_(!target.kakao_subject||target.kakao_subject===r.subject,'이미 다른 카카오 계정이 연결되어 있습니다.',409);
+   return put_('users',{...target,kakao_subject:r.subject,kakao_linked_at:new Date().toISOString()});
+  }
+  if(existing){need_(!existing.suspended_at,'이용이 제한된 계정입니다.',403);return existing;}
+  need_(all.length<500,'가입 접수 한도입니다.',503);
+  need_(r.data&&r.data.role==='member'&&!all.some(x=>x.id===r.data.id||x.handle===r.data.handle),'계정 생성을 다시 시도해 주세요.',409);
+  return put_('users',{...r.data,kakao_subject:r.subject,kakao_linked_at:new Date().toISOString()});
+ }
+
  if(r.action==='list')return rows_(r.table).map(x=>x.data);
  if(r.action==='get')return rows_(r.table).find(x=>x.data.id===r.id)?.data||null;
  if(r.action==='put'){
@@ -93,6 +113,7 @@ function operation_(r){
   if(r.table==='sessions'){const s=sheet_('sessions');rows_('sessions').filter(x=>Date.parse(x.data.expires_at)<Date.now()).sort((a,b)=>b.row-a.row).forEach(x=>s.deleteRow(x.row));}
   if(r.table==='trades'){const all=rows_('trades').map(x=>x.data);need_(!all.some(x=>x.id!==r.data.id&&x.listing_id===r.data.listing_id&&x.requester_id===r.data.requester_id&&['requested','accepted'].includes(x.status)),'이미 진행 중인 거래 요청이 있습니다.',409);}
   if(r.table==='listings')return listingSave_(r.data);
+  if(r.table==='users'){const old=rows_('users').find(x=>x.data.id===r.data.id)?.data;if(old?.kakao_subject){r.data.kakao_subject=old.kakao_subject;r.data.kakao_linked_at=old.kakao_linked_at;}}
   return put_(r.table,r.data);
  }
  if(r.action==='remove'){const entry=rows_(r.table).find(x=>x.data.id===r.id);if(entry)sheet_(r.table).deleteRow(entry.row);return {ok:true};}

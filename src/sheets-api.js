@@ -1,3 +1,4 @@
+import {appendCookie,createKakaoAuth} from './kakao-auth.js';
 import {randomUUID} from 'node:crypto';
 import {HttpError,assert,text,integer,handle,password,hash,token,secretHash,secretVerify,listingInput,proportionalPrice} from './domain.js';
 import {SERVERS} from '../public/servers.js';
@@ -20,19 +21,22 @@ export function createSheetsApi(env,options={}){
  const all=t=>bridge('list',t),get=(t,id)=>bridge('get',t,{id}),put=(t,data)=>bridge('put',t,{data}),remove=(t,id)=>bridge('remove',t,{id});
  function limit(k,max,ms){const now=Date.now();if(rate.size>10000){for(const [key,v]of rate)if(v.until<now)rate.delete(key);assert(rate.size<10000,'요청이 많습니다.',429);}const r=rate.get(k);if(!r||r.until<now){rate.set(k,{n:1,until:now+ms});return;}assert(++r.n<=max,'요청이 많습니다. 잠시 후 다시 시도해 주세요.',429);}
  async function current(req){const t=(req.headers.cookie||'').match(/(?:^|;\s*)sid=([A-Za-z0-9_-]+)/)?.[1];if(!t)return null;const s=await get('sessions',hash(t));if(!s||Date.parse(s.expires_at)<Date.now())return null;const u=await get('users',s.user_id);return u&&!u.suspended_at?u:null;}
- async function login(res,u){const raw=token();await put('sessions',{id:hash(raw),user_id:u.id,expires_at:new Date(Date.now()+604800000).toISOString()});res.setHeader('Set-Cookie','sid='+raw+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'+(secure?'; Secure':''));}
+ async function login(res,u){const raw=token();await put('sessions',{id:hash(raw),user_id:u.id,expires_at:new Date(Date.now()+604800000).toISOString()});appendCookie(res,'sid='+raw+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'+(secure?'; Secure':''));}
  async function body(req){let size=0,chunks=[];for await(const p of req){size+=p.length;assert(size<=16384,'입력 내용이 너무 깁니다.',413);chunks.push(p);}try{return JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{throw new HttpError(400,'요청 형식을 확인해 주세요.');}}
  const stats=(trades,id)=>{const list=trades.filter(x=>x.status==='completed'&&(x.owner_id===id||x.requester_id===id));return {confirmed:list.length,partners:new Set(list.map(x=>x.owner_id===id?x.requester_id:x.owner_id)).size};};
  function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
+ const kakao=createKakaoAuth({env,origin,bridge,current,login,reply,limit,fetcher:options.kakaoFetch});
  return async(req,res)=>{
   try{
    const url=new URL(req.url,'http://server.local'),p=url.pathname.replace(/^\/api/,''),method=req.method;
-   if(p==='/meta'){await all('listings');return reply(res,200,{games:[GAME],servers:SERVERS,ready:true,beta:true,preview:false,storage:'sheets',ads:null,contact:env.OPERATOR_CONTACT||''});}
+   if(p==='/meta'){await all('listings');return reply(res,200,{games:[GAME],servers:SERVERS,ready:true,beta:true,preview:false,storage:'sheets',auth:{kakao:kakao.enabled},ads:null,contact:env.OPERATOR_CONTACT||''});}
+   if(p==='/auth/kakao/callback'&&method==='GET'){await kakao.handle(req,res,url,{},null);return;}
    if(method!=='GET'){assert(req.headers.origin===origin,'다른 사이트에서 보낸 요청은 허용하지 않습니다.',403);assert((req.headers['content-type']||'').startsWith('application/json'),'JSON 요청이 필요합니다.',415);limit('ip:'+hash(req.socket.remoteAddress||''),100,60000);}
    const b=method==='GET'?{}:await body(req),u=await current(req);
    const auth=()=>{assert(u,'로그인이 필요합니다.',401);return u;},admin=()=>{auth();assert(u.role==='admin','운영자만 사용할 수 있습니다.',403);};
    if(u&&method!=='GET')limit('user:'+u.id,40,60000);
    if(p.startsWith('/auth/')&&method==='POST')limit('auth:'+hash((req.socket.remoteAddress||'')+String(b.handle||'').toLowerCase()),10,600000);
+   if(await kakao.handle(req,res,url,b,u))return;
    if(p==='/auth/register'&&method==='POST'){
     assert(b.agree===true,'이용약관과 개인정보 안내에 동의해 주세요.');const h=handle(b.handle),pw=password(b.password),recovery=token();
     const user={id:randomUUID(),handle:h,nickname:text(b.nickname,30,1),bio:'',role:'member',password_hash:await secretHash(pw),recovery_hash:await secretHash(recovery),created_at:new Date().toISOString()};
@@ -44,7 +48,7 @@ export function createSheetsApi(env,options={}){
    }
    if(p==='/auth/recover'&&method==='POST')throw new HttpError(503,'초기 시트 운영에서는 운영자에게 계정 복구를 요청해 주세요.');
    if(p==='/auth/logout'&&method==='POST'){const raw=(req.headers.cookie||'').match(/(?:^|;\s*)sid=([A-Za-z0-9_-]+)/)?.[1];if(raw)await remove('sessions',hash(raw));res.setHeader('Set-Cookie','sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+(secure?'; Secure':''));return reply(res,200,{ok:true});}
-   if(p==='/me'&&method==='GET')return reply(res,200,{user:u?{...publicUser(u),role:u.role}:null});
+   if(p==='/me'&&method==='GET')return reply(res,200,{user:u?{...publicUser(u),role:u.role,kakao_linked:!!u.kakao_subject}:null});
    if(p==='/me'&&method==='PATCH'){auth();await put('users',{...u,nickname:text(b.nickname,30,1),bio:text(b.bio||'',400)});return reply(res,200,{ok:true});}
    if(p==='/listings'&&method==='GET'){
     let list=(await all('listings')).filter(active);for(const [k,c]of[['game','game_id'],['server','server_id'],['kind','kind']])if(url.searchParams.get(k))list=list.filter(x=>String(x[c])===url.searchParams.get(k));
