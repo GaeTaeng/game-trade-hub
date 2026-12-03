@@ -178,7 +178,7 @@ export async function createApp(env=process.env){
      if(b.trade_id)assert((await pool.query('SELECT id FROM trades WHERE id=$1 AND (owner_id=$2 OR requester_id=$2)',[b.trade_id,u.id])).rowCount,'신고할 거래를 찾을 수 없습니다.',404);
      await pool.query('INSERT INTO reports(id,reporter_id,listing_id,trade_id,reason,detail) VALUES($1,$2,$3,$4,$5,$6)',[randomUUID(),u.id,b.listing_id||null,b.trade_id||null,text(b.reason,40,1),text(b.detail??'',1000,5)]);return json(res,201,{ok:true});
     }
-    if(method==='GET'&&p==='/api/admin/reports'){admin();return json(res,200,{reports:(await pool.query('SELECT r.*,u.handle AS reporter_handle FROM reports r JOIN users u ON u.id=r.reporter_id ORDER BY r.created_at DESC LIMIT 100')).rows});}
+    if(method==='GET'&&p==='/api/admin/reports'){admin();return json(res,200,{reports:(await pool.query('SELECT r.*,u.handle AS reporter_handle,COALESCE(l.owner_id,CASE WHEN t.owner_id=r.reporter_id THEN t.requester_id ELSE t.owner_id END) AS target_user_id,target.handle AS target_handle FROM reports r JOIN users u ON u.id=r.reporter_id LEFT JOIN listings l ON l.id=r.listing_id LEFT JOIN trades t ON t.id=r.trade_id LEFT JOIN users target ON target.id=COALESCE(l.owner_id,CASE WHEN t.owner_id=r.reporter_id THEN t.requester_id ELSE t.owner_id END) ORDER BY r.created_at DESC LIMIT 100')).rows});}
     const report=p.match(/^\/api\/admin\/reports\/([a-f0-9-]{36})\/resolve$/);
     if(method==='POST'&&report){
      admin();assert(['resolve','hide','dismiss'].includes(b.action),'처리 동작을 확인해 주세요.');const resolution=text(b.resolution,1000,5);
