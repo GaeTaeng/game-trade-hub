@@ -11,7 +11,7 @@ const active=l=>l.status==='active'&&Number(l.quantity)>0&&Date.parse(l.expires_
 export function createSheetsApi(env,options={}){
  const origin=env.APP_ORIGIN||env.RENDER_EXTERNAL_URL||'http://localhost:'+(env.PORT||3000),secure=origin.startsWith('https:');
  const rate=new Map(),reads=createReadCache();
- async function bridge(action,table,data={}){const value=await rawBridge(action,table,data);if(!['list','get','sessionUser'].includes(action))reads.invalidate();return value;}
+ async function bridge(action,table,data={}){const value=await rawBridge(action,table,data);if(!['list','get','sessionUser'].includes(action)){const prefixes=action==='tradeAction'?['all:trades','all:listings']:action==='kakaoUser'||table==='users'?['all:users','auth:']:table==='sessions'?['auth:']:['all:'+table];reads.invalidate(prefixes);}return value;}
  async function rawBridge(action,table,data={}){
   if(options.bridge)return options.bridge(action,table,data);
   const endpoint=env.SHEETS_WEBAPP_URL;
@@ -20,7 +20,7 @@ export function createSheetsApi(env,options={}){
   assert(r.ok,'구글 시트 응답을 확인해 주세요.',503);let json;try{json=await r.json();}catch{throw new HttpError(503,'Apps Script 배포 권한과 주소를 확인해 주세요.');}
   if(!json.ok)throw new HttpError(json.status||503,json.error||'시트 처리 오류');return json.result;
  }
- const all=t=>reads.read('all:'+t,()=>bridge('list',t)),get=(t,id)=>t==='listings'?all(t).then(rows=>rows.find(x=>x.id===id)||null):bridge('get',t,{id}),put=(t,data)=>bridge('put',t,{data}),remove=(t,id)=>bridge('remove',t,{id});
+ const all=t=>reads.read('all:'+t,()=>bridge('list',t),{staleWhileRevalidate:t==='listings'}),get=(t,id)=>t==='listings'?all(t).then(rows=>rows.find(x=>x.id===id)||null):bridge('get',t,{id}),put=(t,data)=>bridge('put',t,{data}),remove=(t,id)=>bridge('remove',t,{id});
  function limit(k,max,ms){const now=Date.now();if(rate.size>10000){for(const [key,v]of rate)if(v.until<now)rate.delete(key);assert(rate.size<10000,'요청이 많습니다.',429);}const r=rate.get(k);if(!r||r.until<now){rate.set(k,{n:1,until:now+ms});return;}assert(++r.n<=max,'요청이 많습니다. 잠시 후 다시 시도해 주세요.',429);}
  async function current(req,{fresh=false}={}){const raw=(req.headers.cookie||'').match(/(?:^|;\s*)sid=([A-Za-z0-9_-]+)/)?.[1];if(!raw)return null;const u=await reads.read('auth:'+hash(raw),()=>bridge('sessionUser','sessions',{id:hash(raw)}),{fresh});return u&&!u.suspended_at&&u.kakao_subject?u:null;}
  async function login(res,u){const raw=token();await put('sessions',{id:hash(raw),user_id:u.id,expires_at:new Date(Date.now()+604800000).toISOString()});appendCookie(res,'sid='+raw+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'+(secure?'; Secure':''));}

@@ -11,3 +11,11 @@ test('shared reads deduplicate, expire, and do not restore stale data after a wr
  assert.equal((await cache.read('list',load)).n,3);
  await cache.read('list',load,{fresh:true});assert.equal(n,4);
 });
+
+test('expired public snapshots can render immediately while refreshing; private entries are not served stale',async()=>{
+ let now=0;const c=createReadCache({ttl:10,stale:20,now:()=>now});await c.read('all:listings',async()=>1);
+ await c.read('auth:member',async()=>2);c.invalidate(['auth:']);assert.equal(await c.read('all:listings',async()=>99),1);
+ now=11;let release;assert.equal(await c.read('all:listings',()=>new Promise(r=>{release=r;}),{staleWhileRevalidate:true}),1);
+ release(3);await c.read('all:listings',async()=>4);assert.equal(await c.read('all:listings',async()=>5),3);
+ now=42;assert.equal(await c.read('all:listings',async()=>6,{staleWhileRevalidate:true}),6);
+});
