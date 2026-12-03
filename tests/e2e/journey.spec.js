@@ -11,6 +11,7 @@ test('two real accounts publish, request and confirm a trade',async({browser},in
  await sp.goto('/');await sp.screenshot({path:'test-results/market-'+info.project.name+'.png',fullPage:true});
  const errors=[];sp.on('pageerror',e=>errors.push(e.message));bp.on('pageerror',e=>errors.push(e.message));
  await register(sp,'seller_'+suffix,'판매테스터');await sp.goto('/new');
+ await expect(sp.getByRole('heading',{name:'새 매물 등록',exact:true})).toBeVisible();
  await sp.getByLabel('서버',{exact:true}).selectOption({label:'백운1'});
  await sp.getByLabel('매물 제목').fill('브라우저 테스트 금전 판매 '+suffix);
  await sp.getByLabel('재화 수량').fill('30000');await sp.getByLabel('총 거래 금액 · 원').fill('24000');
